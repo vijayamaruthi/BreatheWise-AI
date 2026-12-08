@@ -2,7 +2,7 @@
 
 **Breathe Smarter. Live Cleaner. Protect Tomorrow.**
 
-BreatheWise is an urban air-quality assistant for families and communities. It connects modeled outdoor conditions to practical daily routines, indoor-air actions and lower-emission travel comparisons.
+BreatheWise is an urban air-quality assistant for families and communities. It connects regional modeled conditions to practical daily routines, indoor-air actions and lower-emission travel comparisons.
 
 ## Challenge
 
@@ -10,19 +10,18 @@ Hack2Skill PromptWars Virtual — Challenge 6: Urban Air Quality Assistant.
 
 ## Features
 
-- City search and opt-in browser geolocation. Coordinates are kept in page memory only.
-- Modeled current AQI and pollutant concentrations, plus a responsive hourly U.S. AQI chart. Missing fields stay unavailable; the app never fills live gaps with example data.
-- Deterministic AQI categories and exposure guidance using the U.S. EPA AQI scale.
-- A household-aware daily routine planner with morning, travel, outdoor activity, indoor and evening suggestions.
-- Indoor-air guidance for ventilation, source control, particle filtration, cooking, dust and maintenance.
-- Mobility comparisons for walking, cycling, bus, rail, carpool, private car and electric car.
-- A weekly CO₂e calculator with its assumptions and factors visible.
-- Community action ideas and an opt-in share action. BreatheWise does not fabricate neighborhood reports or participation counts.
-- Optional Gemini responses with structured JSON output. Deterministic guidance remains visible if Gemini is absent or unavailable.
+- City search and opt-in browser geolocation. Coordinates remain in page memory only.
+- Modeled current pollutant concentrations and hourly outlook; missing fields remain unavailable.
+- Automatic AQI standard selection: CPCB National AQI estimate for Indian geocoded cities; U.S. EPA AQI elsewhere. The user can override the standard.
+- Household-aware daily routine planner, indoor-air guidance, community action ideas and optional share action.
+- Mobility comparisons with a UK comparison set or India-specific transport factors, selected automatically by city or manually.
+- Transparent weekly travel-emissions calculator with units, sources and assumptions shown per mode.
+- Optional Gemini explanations using structured JSON output. Built-in rules remain available when Gemini is missing or unavailable.
+- Keyboard-operable city search, skip navigation, visible focus, reduced-motion support and announced page/search status.
 
 ## Technology and architecture
 
-The repository began empty. The implementation uses browser-native JavaScript, CSS and HTML with Node.js built-in APIs; there are no runtime or development dependencies to install.
+The app uses browser-native JavaScript, CSS and HTML with Node.js built-in APIs; there are no runtime or development dependencies.
 
 ```text
 index.html                 Accessible application shell
@@ -30,43 +29,45 @@ public/app.js              Client state, views and interaction flows
 public/styles.css          Responsive interface and reduced-motion rules
 src/core/logic.js          AQI rules, recommendations and emission arithmetic
 src/server/environment.js  Open-Meteo response validation and normalization
-src/server/api.js          API proxy, caching, validation and rate limits
+src/server/api.js          API proxy, Gemini integration and input/output validation
+src/server/cache.js        Bounded expiring LRU cache
+src/server/limits.js       Bounded per-process request limits
 server.js                  Local Node server and static file host
 api/[...route].js          Vercel serverless API entry point
-test/                      Node built-in automated tests
+test/                      Node built-in automated and accessibility checks
 docs/SELF-AUDIT.md          Six-parameter competition self-audit
 ```
 
-The static browser client calls same-origin `/api` routes. Server-side routes call the documented Open-Meteo APIs and, optionally, Gemini. Provider keys are never sent to the browser. The Node server is useful locally or on a Node host; `vercel.json` and `api/[...route].js` provide a serverless deployment shape.
+The static browser client calls same-origin `/api` routes. Provider keys stay on the server. The Node server is useful locally or on a Node host; `vercel.json` and `api/[...route].js` provide a serverless deployment shape.
 
-## Environmental data
+## Environmental data and AQI methods
 
-- **City search:** Open-Meteo Geocoding API. Search results use GeoNames location names and coordinates.
-- **Air quality:** Open-Meteo Air Quality API, requesting `us_aqi`, PM2.5, PM10, ozone, nitrogen dioxide, sulphur dioxide and carbon monoxide. Current values and the hourly outlook are model output based on CAMS. Open-Meteo describes the current fields as model-derived current conditions; they are not street-level monitor measurements. Grid-cell resolution and available values differ by region.
-- **AQI standard:** U.S. EPA AQI, using the `us_aqi` field. When an AQI field is missing, the app says it is unavailable. It does not infer a current AQI from a pollutant concentration.
-- **Timestamps:** The dashboard displays the model timestamp and data-fetch time separately. Times in the hourly outlook are the location’s local model time.
+- **City search:** Open-Meteo Geocoding API. The selected country code drives the automatic AQI and transport-factor choices.
+- **Air quality:** Open-Meteo Air Quality API, requesting U.S. AQI and hourly PM2.5, PM10, ozone, nitrogen dioxide, sulphur dioxide and carbon monoxide. The endpoint requests one past day plus two forecast days so the CPCB calculation has a preceding averaging window.
+- **Model status:** Open-Meteo/CAMS output is regional modeled data, not a CPCB or U.S. EPA station observation. The grid can be several kilometres from a user and may differ from local sensors.
+- **U.S. AQI:** Uses Open-Meteo’s `us_aqi` field. Missing AQI is shown as unavailable; pollutant concentrations are not substituted for the provider’s AQI.
+- **India CPCB:** The estimate applies CPCB concentration breakpoints and linear sub-index interpolation to modeled hourly values. PM2.5, PM10, NO2 and SO2 use trailing 24-hour means; CO and O3 use trailing 8-hour means. At least three pollutant sub-indices, including PM2.5 or PM10, are required. The implementation requires at least 16 valid hourly values in the preceding 24-hour coverage window for each sub-index and at least 6 values in the trailing 8-hour CO/O3 window. The highest available sub-index is shown. Open-Meteo does not supply CPCB’s NH3 or Pb fields here, so the estimate uses the six supported pollutants only. CPCB’s Severe breakpoints are open-ended; above their published lower bound the implementation extends the preceding segment’s slope and caps the estimate at 500. These choices are disclosed implementation assumptions, not a claim of official CPCB certification.
+- **Timestamps:** The dashboard displays the model timestamp and fetch time separately. Hourly outlook times are in the location’s model timezone.
 
-Sources: [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api), [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api), [U.S. EPA AQI guidance](https://www.epa.gov/ozone-pollution-and-your-patients-health/patient-exposure-and-air-quality-index).
+Sources: [CPCB National AQI calculation method](https://www.cpcb.nic.in/displaypdf.php?id=bmF0aW9uYWwtYWlyLXF1YWxpdHktaW5kZXgvSG93X0FRSV9DYWxjdWxhdGVkLnBkZg%3D%3D), [CPCB AQI breakpoints and categories](https://cpcb.nic.in/displaypdf.php?id=bmF0aW9uYWwtYWlyLXF1YWxpdHktaW5kZXgvQWJvdXRfQVFJLnBkZg%3D%3D), [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api), [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api), [U.S. EPA AQI guidance](https://www.epa.gov/ozone-pollution-and-your-patients-health/patient-exposure-and-air-quality-index).
 
-## AI integration
+## Gemini integration
 
-Gemini is optional. Set `GEMINI_API_KEY` on the server to enable personalized explanations. The integration uses the Gemini Interactions API with structured JSON output, a separate server-side system instruction, no tools, and `store: false`. The server validates every response before returning it. It also caps request size, question length, output length and request frequency. A rule-based answer remains available when Gemini is not configured, fails, times out or returns invalid output.
+Gemini is optional. Set `GEMINI_API_KEY` in the server environment to enable personalized explanations. The server calls the Gemini Interactions REST API with structured JSON output, a separate system instruction, no tools, `store: false`, and a bounded output configuration. REST `steps` text is parsed and validated before returning. The request includes the selected AQI standard so the model receives the right label and high-condition threshold. Deterministic guidance remains visible and cannot be replaced by model output.
 
-The interface always keeps deterministic AQI guidance visible, even when Gemini responds. The model does not supply air measurements or override the exposure rules. The app identifies Gemini output separately from built-in guidance.
-
-Google’s [Interactions API](https://ai.google.dev/api/interactions-api) and [structured-output guide](https://ai.google.dev/gemini-api/docs/structured-output) document the endpoint and JSON schema format used here. The configured model is `gemini-4-hydrogen`; verify model availability and quotas for your Google AI project before deployment.
+Google’s [Interactions API](https://ai.google.dev/api/interactions-api), [structured-output guide](https://ai.google.dev/gemini-api/docs/structured-output), and [Interactions API migration guide](https://ai.google.dev/gemini-api/docs/interactions-breaking-changes-may-2026) document the current request and response format. Automated tests mock the provider and cover the current `steps` response, request headers/schema, malformed output and upstream failures. No live Gemini request was made because this environment has no configured API key; confirm the selected model and quota in the target Google AI project before enabling it.
 
 ## Mobility estimate methodology
 
-The calculator reports **estimated weekly CO₂-equivalent (CO₂e)**, calculated as:
+The calculator multiplies entered daily round-trip distance by travel days per week and a mode factor. It displays each mode’s unit because private vehicles use vehicle-kilometres while transit and shared modes use passenger-kilometres.
 
-```text
-distance per travel day × travel days per week × mode factor
-```
+**India profile:** India GHG Program road and rail factors are older, published estimates. They include 0.015161 kg CO₂/passenger-km for intracity bus (not BRTS or intercity), approximately 0.00795 kg CO₂/passenger-km for rail, 0.153 kg CO₂/vehicle-km for a petrol sedan under 1600 cc after the paper’s 10% uplift, and 0.0356 kg CO₂/vehicle-km for a motorcycle under 135 cc after the paper’s uplift. Carpool divides the sedan factor by two occupants. The EV estimate is 0.10905 kg CO₂/vehicle-km, combining the CEA Version 22.0 grid factor of 0.727 kg CO₂/kWh with an assumed 0.15 kWh/km vehicle efficiency. Charging losses, vehicle manufacture, lifecycle emissions and local grid variation are excluded. India values report CO₂, not full lifecycle CO₂e.
 
-The displayed comparison set uses fixed 2025 UK Government GHG factors: average car 0.1673, average local bus 0.10385, and national rail 0.0355 kg CO₂e per passenger-km; average battery-electric car 0.0436 kg CO₂e/km (converted from 0.07015 kg CO₂e/mile). Carpool is an illustrative assumption: half the average-car passenger-km factor, representing two occupants. Walking and cycling are set to zero **operational vehicle emissions**, not zero lifecycle emissions. Factors are visible in the Mobility page and are not live, location-specific estimates. Recheck the [current annual UK Government conversion-factor publication](https://www.gov.uk/government/collections/government-conversion-factors-for-company-reporting) before formal reporting.
+**UK comparison profile:** Uses the prior UK Government 2025 comparison values: average car 0.1673, local bus 0.10385, national rail 0.0355 kg CO₂e/passenger-km and battery-electric car 0.0436 kg CO₂e/vehicle-km. Carpool halves the average-car passenger-km factor for two occupants. Walking and cycling count zero operational travel emissions; lifecycle impacts are excluded.
 
-These estimates compare greenhouse gases only. They do not predict local pollutant concentrations, exposure, vehicle manufacture or every electricity-grid mix. Mode choice should also consider accessibility, route safety and outdoor air.
+These are comparison estimates, not formal inventory values or local air-quality measurements. Factors vary with vehicle, occupancy, route, service and electricity mix. Recheck source publications before formal reporting.
+
+Sources: [India GHG Program transport factors](https://indiaghgp.org/transport-emission-factors), [India road transport paper](https://indiaghgp.org/sites/default/files/Road%20Transport%20Technical%20Paper.pdf), [India rail transport paper](https://indiaghgp.org/sites/default/files/Rail%20Transport%20Emission.pdf), [CEA emissions database](https://cea.nic.in/cdm-co2-baseline-view?lang=en&mappingId=234), [UK Government conversion factors](https://www.gov.uk/government/collections/government-conversion-factors-for-company-reporting).
 
 ## Install and run
 
@@ -82,14 +83,7 @@ Open [http://localhost:3000](http://localhost:3000). No `npm install` is require
 npm run dev
 ```
 
-To enable Gemini locally, copy `.env.example` to `.env` and add your key:
-
-```text
-GEMINI_API_KEY=your_server_side_key
-PORT=3000
-```
-
-`.env` is ignored by Git. The local server reads it without replacing process-level environment variables. On Vercel, configure `GEMINI_API_KEY` in project environment settings; never add it to source code or client configuration.
+To enable Gemini locally, copy `.env.example` to `.env` and add your key. `.env` is ignored by Git, and the local server does not replace process-level environment variables. On Vercel, configure `GEMINI_API_KEY` only in project environment settings; never add it to source code or client configuration.
 
 ## Checks and tests
 
@@ -99,40 +93,40 @@ npm test        # Node built-in tests
 npm run check   # both commands above
 ```
 
-The test suite covers AQI category boundaries and concentration calculations, deterministic recommendations, trip arithmetic and validation, environmental response parsing, malformed/missing values, assistant input/output validation, API request handling, successful mocked data parsing, and graceful upstream failures.
+The test suite covers U.S. and CPCB AQI breakpoints, CPCB averaging/coverage requirements, recommendation thresholds, UK and India transport-factor arithmetic, Open-Meteo normalization, assistant input/output validation, mocked Gemini REST requests and responses, upstream failures and size limits, cache and rate-limit bounds, and static accessibility semantics/contrast.
 
 ## Deployment
 
 ### Vercel
 
-Import the repository into Vercel with the project root set to this directory. The app is served as static files from the project root and `public/`; `/api/*` is handled by the Node serverless function. Add `GEMINI_API_KEY` only if personalized Gemini responses are wanted. `vercel.json` configures response security headers. No build command or dependency install is required; the `build` script can be used as the project build check.
+Import the repository into Vercel with the project root set to this directory. The app is served as static files from the project root and `public/`; `/api/*` is handled by the Node serverless function. Add `GEMINI_API_KEY` only if personalized Gemini responses are wanted. `vercel.json` configures response security headers. No build command or dependency installation is required; `npm run build` provides a production-structure check.
 
 ### Node host
 
 Use a Node.js 20+ host, set `PORT` and optional `GEMINI_API_KEY` in its secret environment, and run `npm start`. Place the app behind an HTTPS reverse proxy for production traffic.
 
-## Security and privacy
+## Security, privacy and performance
 
-- The Gemini key is read only by server code and sent in the provider’s API header.
-- Same-origin APIs avoid exposing an open proxy; hostnames are fixed in server code.
-- Inputs are size-limited and validated. User and AI text is HTML-escaped in the browser.
-- API responses include restrictive CSP, frame, referrer, MIME and permissions headers. Geolocation is permitted only for the current origin.
-- Air and geocode responses use short server memory caches. Assistant requests are rate-limited; user text is not cached by this app.
-- No account, analytics, database or location persistence is implemented. Selecting a city stores coordinates only in page memory. Geolocation is requested only after the user activates the button.
-- Gemini Interactions requests set `store: false`. Provider processing remains subject to Google’s current terms and account settings.
-- Dependencies: none. There is no third-party browser script or unsafe HTML rendering path.
+- Gemini keys are read only by server code and sent in the provider request header.
+- Same-origin API routes call fixed provider hosts; user input does not choose an upstream URL.
+- API request bodies are capped at 4 KB; upstream JSON bodies are capped at 2 MB; assistant questions, output fields and result counts are bounded and validated.
+- The expiring LRU cache holds at most 250 entries. The in-memory rate limiter holds at most 10,000 client keys and rejects new keys at capacity instead of resetting active limits.
+- CSP, frame, referrer, MIME and permissions headers are set. User and AI text is HTML-escaped before rendering.
+- Geolocation is requested only after the user activates the control. Coordinates and preferences stay in page memory; there is no account, analytics, database or location persistence.
+- Gemini requests use `store: false`; provider processing remains subject to Google’s current terms and account settings.
+- There are no third-party runtime dependencies, browser scripts or build artifacts.
 
 ## Assumptions and limitations
 
-- CAMS/Open-Meteo data is modeled, regional output and can differ from nearby sensors and street conditions. It can be missing or temporarily unavailable.
-- AQI guidance is general environmental information, not medical advice. Follow local alerts and individual care plans.
-- No indoor sensor is connected. The app cannot compare indoor and outdoor concentrations, and filtration effectiveness varies by building and equipment.
-- The daily planner does not claim an activity hour is safe. It can show a lower modeled hourly AQI as a relative comparison only.
-- The emissions factors are fixed 2025 UK comparison factors, not dynamic values and not a universal regional average.
-- The community page has no sensor network or reporting service. Its awareness status is only the selected modeled location.
-- Gemini requires a separately configured key and account quota. The built-in assistant works without it.
-- Automated checks do not replace a full cross-browser audit, independent accessibility review, production API-key validation or official Hack2Skill submission review.
+- CAMS/Open-Meteo values are regional model estimates, not street-level measurements or official station readings.
+- The CPCB estimate omits NH3 and Pb because they are not present in the requested Open-Meteo fields. It is not CPCB-certified, and sparse or unsupported pollutant coverage produces an unavailable estimate.
+- General AQI advice is environmental information, not medical advice. Follow local alerts and individual care plans.
+- No indoor sensor is connected; the app cannot compare indoor and outdoor concentrations.
+- India transport factors are based on older 2015 working papers and simplified vehicle/occupancy assumptions. The EV efficiency value is an app assumption, not a CEA vehicle factor.
+- Gemini’s end-to-end route is mock-tested, but a live key, provider quota and deployment environment were not available for a live call.
+- Caches and rate limits are per process and reset on serverless cold starts. There is no distributed abuse-control backend.
+- Static accessibility checks and keyboard semantics are tested. A third-party WCAG scanner, VoiceOver/NVDA screen-reader audit and independent user review remain outstanding.
 
 ## Competition alignment
 
-Read the [six-parameter self-audit](docs/SELF-AUDIT.md) for implemented strengths, remaining limitations and measurable follow-up work.
+See the [six-parameter self-audit](docs/SELF-AUDIT.md) for completed improvements, evidence and remaining work. The app is not deployed or submitted to Hack2Skill by this repository workflow.

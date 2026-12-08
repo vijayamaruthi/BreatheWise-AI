@@ -20,12 +20,12 @@
         </a>
         <div class="nav-label">YOUR SPACE</div>
         <nav class="main-nav" id="main-nav">
-          <button class="nav-item is-active" data-view="overview"><span class="nav-icon">◫</span><span>Overview</span></button>
-          <button class="nav-item" data-view="routine"><span class="nav-icon">◷</span><span>Daily plan</span></button>
-          <button class="nav-item" data-view="indoor"><span class="nav-icon">⌂</span><span>Indoor air</span></button>
-          <button class="nav-item" data-view="mobility"><span class="nav-icon">↗</span><span>Mobility</span></button>
-          <button class="nav-item" data-view="community"><span class="nav-icon">◎</span><span>Community</span></button>
-          <button class="nav-item" data-view="assistant"><span class="nav-icon">✳</span><span>Ask BreatheWise</span><span class="nav-new">AI</span></button>
+          <button class="nav-item is-active" type="button" data-view="overview" aria-current="page"><span class="nav-icon" aria-hidden="true">◫</span><span>Overview</span></button>
+          <button class="nav-item" type="button" data-view="routine"><span class="nav-icon" aria-hidden="true">◷</span><span>Daily plan</span></button>
+          <button class="nav-item" type="button" data-view="indoor"><span class="nav-icon" aria-hidden="true">⌂</span><span>Indoor air</span></button>
+          <button class="nav-item" type="button" data-view="mobility"><span class="nav-icon" aria-hidden="true">↗</span><span>Mobility</span></button>
+          <button class="nav-item" type="button" data-view="community"><span class="nav-icon" aria-hidden="true">◎</span><span>Community</span></button>
+          <button class="nav-item" type="button" data-view="assistant"><span class="nav-icon" aria-hidden="true">✳</span><span>Ask BreatheWise</span><span class="nav-new">AI</span></button>
         </nav>
         <div class="sidebar-bottom">
           <div class="side-note"><span class="status-dot"></span><div><strong>Grounded in your place</strong><p>Recommendations adapt to the air around you.</p></div></div>
@@ -40,10 +40,11 @@
             <form class="city-search" id="city-search" role="search" autocomplete="off">
               <span class="search-symbol" aria-hidden="true">⌕</span>
               <label class="sr-only" for="city-input">Search a city</label>
-              <input id="city-input" name="q" type="search" placeholder="Search a city" minlength="2" maxlength="100" aria-controls="search-results" aria-autocomplete="list">
+              <input id="city-input" name="q" type="search" placeholder="Search a city" minlength="2" maxlength="100" aria-controls="search-results">
               <button class="search-submit" type="submit" aria-label="Search cities">Search</button>
-              <div class="search-results" id="search-results" role="listbox" aria-label="City search results" hidden></div>
+              <div class="search-results" id="search-results" role="region" aria-label="City search results" hidden></div>
             </form>
+            <div class="sr-only" id="search-status" role="status" aria-live="polite" aria-atomic="true"></div>
             <button class="icon-button geo-button" id="geo-button" type="button" aria-label="Use my current location" title="Use my current location"><span aria-hidden="true">⊙</span><span class="geo-label">My location</span></button>
             <button class="icon-button refresh-button" id="refresh-button" type="button" aria-label="Refresh air quality data" title="Refresh data"><span aria-hidden="true">↻</span></button>
           </div>
@@ -51,11 +52,12 @@
         <div class="mobile-nav-wrap"><nav class="mobile-nav" aria-label="Mobile navigation" id="mobile-nav"></nav></div>
 
         <main id="main-content" tabindex="-1">
-          <div class="page-content" id="view-root" aria-live="polite" aria-busy="false"></div>
+          <div class="page-content" id="view-root" aria-busy="false"></div>
         </main>
         <footer class="app-footer"><span>Environmental guidance, built around your day.</span><span><a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noreferrer">Data & methods</a><span class="footer-dot">·</span><a href="https://www.epa.gov/ozone-pollution-and-your-patients-health/patient-exposure-and-air-quality-index" target="_blank" rel="noreferrer">AQI guide</a></span></footer>
       </div>
     </div>
+    <div class="sr-only" id="view-status" role="status" aria-live="polite" aria-atomic="true"></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <noscript><div class="noscript">BreatheWise needs JavaScript enabled to load live data and interactive tools.</div></noscript>
   </body>

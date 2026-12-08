@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const required = ['index.html', 'public/styles.css', 'public/app.js', 'server.js', 'src/core/logic.js', 'src/server/api.js'];
+const required = ['index.html', 'public/styles.css', 'public/app.js', 'server.js', 'src/core/logic.js', 'src/server/api.js', 'src/server/cache.js', 'src/server/limits.js'];
 for (const file of required) await access(resolve(root, file));
-for (const file of ['server.js', 'public/app.js', 'src/core/logic.js', 'src/server/environment.js', 'src/server/api.js', 'api/[...route].js']) {
+for (const file of ['server.js', 'public/app.js', 'src/core/logic.js', 'src/server/environment.js', 'src/server/api.js', 'src/server/cache.js', 'src/server/limits.js', 'api/[...route].js']) {
   const result = spawnSync(process.execPath, ['--check', resolve(root, file)], { encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`${file}: ${result.stderr || result.stdout}`);
 }

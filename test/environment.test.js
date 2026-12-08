@@ -18,9 +18,9 @@ test('normalizes documented Open-Meteo current and hourly air-quality fields', (
   assert.equal(parsed.current.pm2_5, 45);
   assert.equal(parsed.current.sulphur_dioxide, 4);
   assert.equal(parsed.location.timezone, 'Asia/Kolkata');
-  assert.equal(parsed.hourly.time.length, 24);
-  assert.equal(parsed.hourly.time[0], '2026-01-01T12:00');
-  assert.equal(parsed.hourly.us_aqi[0], 12);
+  assert.equal(parsed.hourly.time.length, 48);
+  assert.equal(parsed.hourly.time[0], '2026-01-01T00:00');
+  assert.equal(parsed.hourly.us_aqi[0], 0);
   assert.equal(parsed.source, 'Open-Meteo Air Quality API · CAMS model');
   assert.ok(Number.isFinite(Date.parse(parsed.fetchedAt)));
 });

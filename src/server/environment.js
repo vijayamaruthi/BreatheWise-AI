@@ -4,6 +4,10 @@ export const AIR_VARIABLES = [
   'us_aqi', 'pm2_5', 'pm10', 'ozone', 'nitrogen_dioxide', 'sulphur_dioxide', 'carbon_monoxide'
 ];
 
+export const AIR_HOURLY_VARIABLES = [
+  'us_aqi', 'pm2_5', 'pm10', 'ozone', 'nitrogen_dioxide', 'sulphur_dioxide', 'carbon_monoxide'
+];
+
 export function parseAirQualityPayload(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new TypeError('Air-quality response must be an object.');
   const current = payload.current;
@@ -13,21 +17,14 @@ export function parseAirQualityPayload(payload) {
   const values = Object.fromEntries(AIR_VARIABLES.map((key) => [key, safeNumber(current[key])]));
   if (Object.values(values).every((value) => value === null)) throw new TypeError('No current pollutant values were returned.');
   const hourlyRaw = payload.hourly;
-  let hourly = { time: [], us_aqi: [], pm2_5: [] };
+  const hourly = { time: [], ...Object.fromEntries(AIR_HOURLY_VARIABLES.map((key) => [key, []])) };
   if (hourlyRaw && Array.isArray(hourlyRaw.time)) {
-    const values = hourlyRaw.time.map((time, index) => ({
-      time: typeof time === 'string' ? time : '',
-      us_aqi: safeNumber(Array.isArray(hourlyRaw.us_aqi) ? hourlyRaw.us_aqi[index] : null),
-      pm2_5: safeNumber(Array.isArray(hourlyRaw.pm2_5) ? hourlyRaw.pm2_5[index] : null)
-    })).filter((item) => item.time);
-    const currentHour = current.time.slice(0, 13);
-    const upcoming = values.filter((item) => item.time.slice(0, 13) >= currentHour).slice(0, 24);
-    const selected = upcoming.length ? upcoming : values.slice(-24);
-    hourly = {
-      time: selected.map((item) => item.time),
-      us_aqi: selected.map((item) => item.us_aqi),
-      pm2_5: selected.map((item) => item.pm2_5)
-    };
+    const selectedTimes = hourlyRaw.time.slice(0, 96).filter((time) => typeof time === 'string' && Number.isFinite(Date.parse(time)));
+    hourly.time = selectedTimes;
+    for (const key of AIR_HOURLY_VARIABLES) {
+      const values = Array.isArray(hourlyRaw[key]) ? hourlyRaw[key] : [];
+      hourly[key] = selectedTimes.map((_, index) => safeNumber(values[index]));
+    }
   }
   return {
     location: { latitude: safeNumber(payload.latitude), longitude: safeNumber(payload.longitude), timezone: typeof payload.timezone === 'string' ? payload.timezone : 'auto' },

@@ -1,0 +1,17 @@
+{
+  "name": "breathewise-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A trustworthy urban air quality and low-emission routine assistant.",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "build": "node scripts/build-check.js",
+    "test": "node --test",
+    "check": "node scripts/build-check.js && node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

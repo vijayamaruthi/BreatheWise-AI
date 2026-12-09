@@ -28,24 +28,31 @@ async function fetchJson(url, { timeout = 8000 } = {}) {
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
     const response = await fetch(url, { signal: controller.signal, headers: { accept: 'application/json' } });
-    if (!response.ok) throw new Error(`Upstream returned ${response.status}`);
-    const reader = response.body?.getReader();
-    if (!reader) return await response.json();
-    const chunks = [];
-    let size = 0;
-    const decoder = new TextDecoder();
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 2_000_000) { await reader.cancel(); throw new Error('Upstream response exceeded the configured limit.'); }
-      chunks.push(decoder.decode(value, { stream: true }));
-    }
-    chunks.push(decoder.decode());
-    return JSON.parse(chunks.join(''));
+    if (!response.ok) { await response.body?.cancel(); throw new Error(`Upstream returned ${response.status}`); }
+    return await readJsonLimited(response, 2_000_000);
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function readJsonLimited(response, maxBytes) {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('Provider response body is missing.');
+  const chunks = [];
+  let size = 0;
+  const decoder = new TextDecoder();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new Error('Provider response exceeded the configured limit.');
+    }
+    chunks.push(decoder.decode(value, { stream: true }));
+  }
+  chunks.push(decoder.decode());
+  return JSON.parse(chunks.join(''));
 }
 
 async function handleGeocode(url, headers) {
@@ -54,7 +61,7 @@ async function handleGeocode(url, headers) {
   if (query.length < 2 || query.length > 100 || /[\u0000-\u001f]/.test(query)) return json(400, { error: 'Enter a city name between 2 and 100 characters.' });
   const key = `geo:${query.toLocaleLowerCase()}`;
   const cached = CACHE.get(key);
-  if (cached) return json(200, cached, { 'cache-control': 'public, max-age=1800' });
+  if (cached) return json(200, cached, { 'cache-control': 'private, no-store' });
   try {
     const upstream = new URL('https://geocoding-api.open-meteo.com/v1/search');
     upstream.searchParams.set('name', query);
@@ -63,7 +70,7 @@ async function handleGeocode(url, headers) {
     upstream.searchParams.set('format', 'json');
     const result = { results: parseGeocodingPayload(await fetchJson(upstream)) };
     CACHE.set(key, result, 60 * 60 * 1000);
-    return json(200, result, { 'cache-control': 'public, max-age=1800' });
+    return json(200, result, { 'cache-control': 'private, no-store' });
   } catch {
     return json(502, { error: 'City search is temporarily unavailable. Check your connection and try again.' });
   }
@@ -72,11 +79,12 @@ async function handleGeocode(url, headers) {
 async function handleAirQuality(url, headers) {
   const coords = validateCoordinates(url.searchParams.get('lat'), url.searchParams.get('lon'));
   if (!coords) return json(400, { error: 'Valid latitude and longitude are required.' });
+  if (!allowRequest(clientKey(headers, 'air'), 60, 60_000)) return json(429, { error: 'Too many air-quality requests. Please wait a moment and try again.' });
   const lat = coords.latitude.toFixed(4);
   const lon = coords.longitude.toFixed(4);
   const key = `air:${lat}:${lon}`;
   const cached = CACHE.get(key);
-  if (cached) return json(200, cached, { 'cache-control': 'public, max-age=300', 'x-data-cache': 'hit' });
+  if (cached) return json(200, cached, { 'cache-control': 'private, no-store', 'x-data-cache': 'hit' });
   const upstream = new URL('https://air-quality-api.open-meteo.com/v1/air-quality');
   upstream.searchParams.set('latitude', lat);
   upstream.searchParams.set('longitude', lon);
@@ -88,7 +96,7 @@ async function handleAirQuality(url, headers) {
   try {
     const result = parseAirQualityPayload(await fetchJson(upstream));
     CACHE.set(key, result, 5 * 60 * 1000);
-    return json(200, result, { 'cache-control': 'public, max-age=300', 'x-data-cache': 'miss' });
+    return json(200, result, { 'cache-control': 'private, no-store', 'x-data-cache': 'miss' });
   } catch {
     return json(502, { error: 'Live modeled air-quality data is unavailable for this location right now. No live readings are being shown.' });
   }
@@ -171,7 +179,7 @@ async function handleAssistant(body, headers) {
   try {
     const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST', signal: controller.signal,
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey, 'Api-Revision': '2026-05-20' },
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         model: 'gemini-4-hydrogen',
         store: false,
@@ -189,8 +197,11 @@ async function handleAssistant(body, headers) {
         }
       })
     });
-    if (!response.ok) return json(502, { error: 'AI_UNAVAILABLE', message: 'Gemini could not respond right now. Use the built-in guidance below.' });
-    const data = await response.json();
+    if (!response.ok) {
+      await response.body?.cancel();
+      return json(502, { error: 'AI_UNAVAILABLE', message: 'Gemini could not respond right now. Use the built-in guidance below.' });
+    }
+    const data = await readJsonLimited(response, 64_000);
     const text = extractGeminiText(data);
     const result = validateGeminiText(text);
     if (!result) return json(502, { error: 'AI_INVALID_RESPONSE', message: 'Gemini returned an unexpected response. Use the built-in guidance below.' });

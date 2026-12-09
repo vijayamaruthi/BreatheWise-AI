@@ -110,7 +110,7 @@ test('Gemini Interactions API sends the current structured request and reads RES
     assert.equal(result.body.safetyBand, 'high');
     assert.equal(capturedUrl, 'https://generativelanguage.googleapis.com/v1beta/interactions');
     assert.equal(capturedOptions.headers['x-goog-api-key'], 'test-only-gemini-key');
-    assert.equal(capturedOptions.headers['Api-Revision'], '2026-05-20');
+    assert.equal(capturedOptions.headers['Api-Revision'], undefined);
     const request = JSON.parse(capturedOptions.body);
     const prompt = JSON.parse(request.input);
     assert.equal(request.model, 'gemini-4-hydrogen');
@@ -181,5 +181,53 @@ test('rate limit uses the proxy-appended client address and caps upstream respon
     assert.doesNotMatch(JSON.stringify(oversized.body), /exceeded|large/);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('air-quality requests are rate limited and never exposed to shared caches', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => {
+    upstreamCalls += 1;
+    return new Response(JSON.stringify({ latitude: 41.1234, longitude: -71.4321, timezone: 'UTC', current: { time: '2026-12-08T12:00', us_aqi: 42, pm2_5: 8 } }), { status: 200 });
+  };
+  const client = `air-rate-${Date.now()}-${Math.random()}`;
+  try {
+    const url = '/api/air-quality?lat=41.1234&lon=-71.4321';
+    const headers = { 'x-forwarded-for': client };
+    const first = await handleApi({ url, headers });
+    const second = await handleApi({ url, headers });
+    assert.equal(first.status, 200);
+    assert.equal(first.headers['cache-control'], 'private, no-store');
+    assert.equal(second.headers['cache-control'], 'private, no-store');
+    assert.equal(second.headers['x-data-cache'], 'hit');
+    assert.equal(upstreamCalls, 1);
+
+    let last;
+    for (let index = 0; index < 59; index += 1) last = await handleApi({ url, headers });
+    assert.equal(last.status, 429);
+    assert.match(last.body.error, /too many air-quality requests/i);
+    assert.equal(upstreamCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Gemini response reading is bounded even when the upstream ignores its output cap', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'test-only-gemini-key';
+  globalThis.fetch = async () => new Response('x'.repeat(64_001), { status: 200 });
+  try {
+    const result = await handleApi({
+      method: 'POST', url: '/api/assistant', headers: { 'x-forwarded-for': `gemini-large-${Date.now()}` },
+      body: { message: 'Give a short air quality suggestion.' }
+    });
+    assert.equal(result.status, 502);
+    assert.equal(result.body.error, 'AI_UNAVAILABLE');
+    assert.doesNotMatch(JSON.stringify(result.body), /configured limit|xxxxx|test-only-gemini-key/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = originalKey;
   }
 });

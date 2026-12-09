@@ -10,7 +10,7 @@ Hack2Skill PromptWars Virtual — Challenge 6: Urban Air Quality Assistant.
 
 ## Features
 
-- City search and opt-in browser geolocation. Coordinates remain in page memory only.
+- City search and opt-in browser geolocation. Coordinates stay in page memory and are sent to BreatheWise/Open-Meteo for the selected-location request; there is no saved location profile.
 - Modeled current pollutant concentrations and hourly outlook; missing fields remain unavailable.
 - Automatic AQI standard selection: CPCB National AQI estimate for Indian geocoded cities; U.S. EPA AQI elsewhere. The user can override the standard.
 - Household-aware daily routine planner, indoor-air guidance, community action ideas and optional share action.
@@ -38,7 +38,7 @@ test/                      Node built-in automated and accessibility checks
 docs/SELF-AUDIT.md          Six-parameter competition self-audit
 ```
 
-The static browser client calls same-origin `/api` routes. Provider keys stay on the server. The Node server is useful locally or on a Node host; `vercel.json` and `api/[...route].js` provide a serverless deployment shape.
+The static browser client calls same-origin `/api` routes. Provider keys stay on the server. The Node server is useful locally or on a Node host; `vercel.json` and `api/[...route].js` provide a serverless deployment shape. The production build stages only the app shell, client module, stylesheet, icon and shared AQI/emissions module into `dist/`, so backend modules, tests and docs are not part of Vercel's public static output. Vercel asset URLs receive content-hash query versions so browser/CDN caches refresh after a code change.
 
 ## Environmental data and AQI methods
 
@@ -55,7 +55,7 @@ Sources: [CPCB National AQI calculation method](https://www.cpcb.nic.in/displayp
 
 Gemini is optional. Set `GEMINI_API_KEY` in the server environment to enable personalized explanations. The server calls the Gemini Interactions REST API with structured JSON output, a separate system instruction, no tools, `store: false`, and a bounded output configuration. REST `steps` text is parsed and validated before returning. The request includes the selected AQI standard so the model receives the right label and high-condition threshold. Deterministic guidance remains visible and cannot be replaced by model output.
 
-Google’s [Interactions API](https://ai.google.dev/api/interactions-api), [structured-output guide](https://ai.google.dev/gemini-api/docs/structured-output), and [Interactions API migration guide](https://ai.google.dev/gemini-api/docs/interactions-breaking-changes-may-2026) document the current request and response format. Automated tests mock the provider and cover the current `steps` response, request headers/schema, malformed output and upstream failures. No live Gemini request was made because this environment has no configured API key; confirm the selected model and quota in the target Google AI project before enabling it.
+Google’s [Interactions API reference](https://ai.google.dev/api/interactions) and [structured-output guide](https://ai.google.dev/gemini-api/docs/structured-output) document the request and response format used here. Automated tests mock the provider and cover REST `steps`, request headers/schema, malformed output and upstream failures. No live Gemini request was made because this environment has no configured API key; confirm the selected model and quota in the target Google AI project before enabling it.
 
 ## Mobility estimate methodology
 
@@ -88,33 +88,38 @@ To enable Gemini locally, copy `.env.example` to `.env` and add your key. `.env`
 ## Checks and tests
 
 ```bash
-npm run build   # syntax and deployable-file checks; no compilation step is needed
+npm run build   # production checks and isolated dist/ output; no compilation or install needed
 npm test        # Node built-in tests
 npm run check   # both commands above
 ```
 
-The test suite covers U.S. and CPCB AQI breakpoints, CPCB averaging/coverage requirements, recommendation thresholds, UK and India transport-factor arithmetic, Open-Meteo normalization, assistant input/output validation, mocked Gemini REST requests and responses, upstream failures and size limits, cache and rate-limit bounds, and static accessibility semantics/contrast.
+The test suite covers U.S. and CPCB AQI breakpoints, CPCB averaging/coverage requirements, recommendation thresholds, UK and India transport-factor arithmetic, Open-Meteo normalization, assistant input/output validation, mocked Gemini REST requests and responses, upstream failures and size limits, cache and rate-limit bounds, static-file exposure, and accessibility semantics/contrast. The latest `npm run check` passed all 32 tests.
 
 ## Deployment
 
 ### Vercel
 
-Import the repository into Vercel with the project root set to this directory. The app is served as static files from the project root and `public/`; `/api/*` is handled by the Node serverless function. Add `GEMINI_API_KEY` only if personalized Gemini responses are wanted. `vercel.json` configures response security headers. No build command or dependency installation is required; `npm run build` provides a production-structure check.
+Import the repository into Vercel with the project root set to this directory and the **Other** framework preset. `vercel.json` sets the build command to `npm run build` and the static output directory to `dist/`; the build verifies the exact public asset allowlist. `/api/*` is handled by the Node serverless function. Add `GEMINI_API_KEY` only in the Vercel project's server environment if personalized Gemini responses are wanted. `vercel.json` configures response security headers. No dependency installation is required. The hosted Vercel build and API routing still need verification in the target project; this repository workflow does not deploy.
 
 ### Node host
 
-Use a Node.js 20+ host, set `PORT` and optional `GEMINI_API_KEY` in its secret environment, and run `npm start`. Place the app behind an HTTPS reverse proxy for production traffic.
+Use a Node.js 20+ host, set `NODE_ENV=production`, `PORT` and optional `GEMINI_API_KEY` in its secret environment, and run `npm start`. The start script rebuilds the isolated `dist/` assets before serving them; API routes still run from server-only source. Place the app behind an HTTPS reverse proxy for production traffic.
 
 ## Security, privacy and performance
 
 - Gemini keys are read only by server code and sent in the provider request header.
 - Same-origin API routes call fixed provider hosts; user input does not choose an upstream URL.
-- API request bodies are capped at 4 KB; upstream JSON bodies are capped at 2 MB; assistant questions, output fields and result counts are bounded and validated.
+- API request bodies are capped at 4 KB; modeled upstream JSON at 2 MB; Gemini response JSON at 64 KB. Assistant questions, output fields and result counts are bounded and validated.
+- Per-process request limits are 30 city searches, 60 air-quality requests, and 8 assistant requests per client per minute. These limits reset on cold starts and do not coordinate across serverless instances.
 - The expiring LRU cache holds at most 250 entries. The in-memory rate limiter holds at most 10,000 client keys and rejects new keys at capacity instead of resetting active limits.
-- CSP, frame, referrer, MIME and permissions headers are set. User and AI text is HTML-escaped before rendering.
-- Geolocation is requested only after the user activates the control. Coordinates and preferences stay in page memory; there is no account, analytics, database or location persistence.
+- Production responses set one-year HSTS plus CSP, frame, referrer, MIME and permissions headers. User and AI text is HTML-escaped before rendering.
+- Geolocation is requested only after the user activates the control. Coordinates and preferences stay in page memory; selected coordinates are sent to BreatheWise/Open-Meteo to retrieve conditions. There is no account, analytics, database or saved location profile; host/provider request logs follow their own policies.
 - Gemini requests use `store: false`; provider processing remains subject to Google’s current terms and account settings.
-- There are no third-party runtime dependencies, browser scripts or build artifacts.
+- There are no third-party runtime dependencies or browser scripts. The production build creates an ignored `dist/` output containing only the public app assets.
+
+### Local production measurements
+
+The local production-mode check on Node.js 24.18.0 measured 117,359 bytes of uncompressed initial static files: app module 60,430 B, CSS 31,998 B, browser logic 19,155 B, HTML 5,415 B and icon 361 B. Warm local static responses took about 1.6–2.2 ms. With upstream Open-Meteo requests, the measured city-search cache miss took 990 ms and its hit 2.4 ms; an air-quality miss took 959 ms and its hit 1.6 ms. These are single-machine observations, not CDN, mobile-network or production-user performance guarantees. Browser search waits 320 ms before querying and aborts superseded requests. Node-host static assets are cached for five minutes; the Vercel production output adds content-hash query versions. No browser render trace, Lighthouse or real-user monitoring run was available.
 
 ## Assumptions and limitations
 
@@ -125,7 +130,8 @@ Use a Node.js 20+ host, set `PORT` and optional `GEMINI_API_KEY` in its secret e
 - India transport factors are based on older 2015 working papers and simplified vehicle/occupancy assumptions. The EV efficiency value is an app assumption, not a CEA vehicle factor.
 - Gemini’s end-to-end route is mock-tested, but a live key, provider quota and deployment environment were not available for a live call.
 - Caches and rate limits are per process and reset on serverless cold starts. There is no distributed abuse-control backend.
-- Static accessibility checks and keyboard semantics are tested. A third-party WCAG scanner, VoiceOver/NVDA screen-reader audit and independent user review remain outstanding.
+- Static accessibility checks include selected foreground/background pairs, focus contrast and keyboard semantics. A third-party WCAG scanner, VoiceOver/NVDA screen-reader audit and independent user review remain outstanding.
+- Live Gemini, browser geolocation permission, hosted Vercel build/routing/headers, and host/provider retention behavior require human verification before release.
 
 ## Competition alignment
 

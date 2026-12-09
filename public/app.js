@@ -121,7 +121,7 @@ function appDataNote() {
   const standardNote = aqiStandard() === 'cpcb'
     ? 'India CPCB National AQI estimate uses modeled hourly pollutant values and CPCB concentration breakpoints; at least three pollutants including PM2.5 or PM10 and minimum data coverage are required. It is not an official CPCB station reading.'
     : 'AQI uses the U.S. EPA scale.';
-  return `<div class="data-note"><span class="info-symbol" aria-hidden="true">i</span><div><strong>Modeled conditions, not a street-level monitor.</strong> Open-Meteo provides regional modeled air-quality conditions from CAMS. The grid cell may be several kilometres from you; local readings can differ. ${esc(standardNote)}</div></div>`;
+  return `<div class="data-note"><span class="info-symbol" aria-hidden="true">i</span><div><strong>Modeled conditions, not a street-level monitor.</strong> Open-Meteo provides regional modeled air-quality conditions from CAMS. The grid cell may be several kilometres from you; local readings can differ. ${esc(standardNote)} The selected location is sent to BreatheWise and Open-Meteo for this request. BreatheWise keeps no saved location profile; the server uses a brief in-memory cache. Hosting and provider request logs follow their own policies.</div></div>`;
 }
 
 function aqiTone(category) {
@@ -347,7 +347,7 @@ function assistantMarkup() {
   const messages = state.messages.length ? state.messages.map(chatMessageMarkup).join('') : `<article class="message assistant"><p>Hi, I’m BreatheWise. I can help make a practical plan for local air conditions, indoor air or everyday travel choices.</p><div class="message-meta">${esc(greeting)}</div></article>`;
   const pending = state.aiPending ? '<article class="message assistant" aria-label="BreatheWise is preparing a response"><p>Checking your question against the available context<span class="busy-dots" aria-hidden="true"><span></span><span></span><span></span></span></p><div class="message-meta">One moment</div></article>' : '';
   return `${viewHeading()}<div class="assistant-layout"><section class="card chat-card"><div class="chat-head"><div><h2>Ask BreatheWise</h2><p class="section-caption">${esc(greeting)}</p></div><span class="assistant-badge">${state.aiPending ? 'Thinking' : 'Safety rules active'}</span></div><div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions text">${messages}${pending}</div><div class="chat-suggestions"><button class="suggestion" data-question="Is it a good time for my children to play outside?">Outdoor play</button><button class="suggestion" data-question="How can I improve indoor air today?">Indoor air</button><button class="suggestion" data-question="Which commute option has less impact?">Travel choices</button></div><form class="assistant-form" id="assistant-form"><label class="sr-only" for="assistant-input">Ask an air-quality question</label><textarea id="assistant-input" maxlength="500" rows="2" placeholder="Ask about your day…" required></textarea><button class="primary-button" type="submit" ${state.aiPending ? 'disabled' : ''}>Ask</button></form></section>
-    <aside class="chat-side"><section class="card side-card safety-card"><div class="safety-title"><span class="info-symbol" aria-hidden="true">!</span><h3>Safety context always comes first</h3></div><p>${esc(guidance.summary)}</p><ul>${guidance.actions.map((action) => `<li>${esc(action)}</li>`).join('')}</ul></section><section class="card side-card"><h3>How this assistant works</h3><p>Deterministic rules provide the exposure guidance. If Gemini is configured, it may add a plain-language explanation and practical actions. Its output cannot replace the safety guidance shown here.</p><p>AI may be unavailable or wrong. No medical diagnosis is provided.</p></section><section class="card side-card"><h3>What goes into a question?</h3><p>When submitted, your message, the selected AQI (if any), city name and the household/commute choices are sent to the app server. They are not saved by this app. Optional Gemini calls use the server-side key.</p></section></aside></div>`;
+    <aside class="chat-side"><section class="card side-card safety-card"><div class="safety-title"><span class="info-symbol" aria-hidden="true">!</span><h3>Safety context always comes first</h3></div><p>${esc(guidance.summary)}</p><ul>${guidance.actions.map((action) => `<li>${esc(action)}</li>`).join('')}</ul></section><section class="card side-card"><h3>How this assistant works</h3><p>Deterministic rules provide the exposure guidance. If Gemini is configured, it may add a plain-language explanation and practical actions. Its output cannot replace the safety guidance shown here.</p><p>AI may be unavailable or wrong. No medical diagnosis is provided.</p></section><section class="card side-card"><h3>What goes into a question?</h3><p>Your message and selected context (city label, AQI standard and value, available pollutant values, model time, household and commute choices) are sent to the app server and, when configured, Gemini. BreatheWise does not save this conversation. Hosting and provider processing or request logs may follow their own retention policies.</p></section></aside></div>`;
 }
 
 function render() {
@@ -393,6 +393,7 @@ function bindViewEvents() {
     const id = Number(button.dataset.challenge);
     if (state.challengeDone.has(id)) state.challengeDone.delete(id); else state.challengeDone.add(id);
     render();
+    $(`[data-challenge="${id}"]`)?.focus();
   }));
   $('#share-insight')?.addEventListener('click', shareInsight);
   $$('.suggestion').forEach((button) => button.addEventListener('click', () => { $('#assistant-input').value = button.dataset.question; $('#assistant-form').requestSubmit(); }));
@@ -434,7 +435,7 @@ async function searchCities(query) {
       $('#city-input').value = locationName();
       results.hidden = true;
       status.textContent = `${locationName()} selected.`;
-      $('#city-input').blur();
+      requestAnimationFrame(() => input.focus());
     }));
     results.querySelectorAll('.search-result').forEach((button) => button.addEventListener('keydown', (event) => {
       const choices = $$('.search-result', results);
@@ -494,9 +495,8 @@ function useGeolocation() {
   navigator.geolocation.getCurrentPosition(async (position) => {
     const { latitude, longitude } = position.coords;
     try {
-      // Open-Meteo has forward geocoding only; keep coordinates private and label them honestly.
-      const lat = Number(latitude.toFixed(3)), lon = Number(longitude.toFixed(3));
-      chooseLocation({ name: 'Current location', admin: `${lat.toFixed(3)}, ${lon.toFixed(3)}`, latitude, longitude, source: 'browser location' });
+      // Open-Meteo has forward geocoding only; avoid showing the coordinates in the UI.
+      chooseLocation({ name: 'Current location', latitude, longitude, source: 'browser location' });
       $('#city-input').value = 'Current location';
       showToast('Location selected. Loading modeled conditions.');
     } finally {
@@ -542,6 +542,7 @@ async function submitQuestion(event) {
   state.aiPending = true;
   input.value = '';
   render();
+  $('#assistant-input')?.focus();
   const requestId = ++state.requestNo;
   try {
     const response = await fetch('/api/assistant', {
@@ -561,6 +562,7 @@ async function submitQuestion(event) {
   } catch { /* The deterministic response already rendered; keep it as the fallback. */ }
   state.aiPending = false;
   render();
+  $('#assistant-input')?.focus();
 }
 
 function initSearch() {

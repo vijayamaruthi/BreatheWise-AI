@@ -5,7 +5,7 @@
   "type": "module",
   "description": "A trustworthy urban air quality and low-emission routine assistant.",
   "scripts": {
-    "start": "node server.js",
+    "start": "node scripts/build-check.js && node server.js",
     "dev": "node --watch server.js",
     "build": "node scripts/build-check.js",
     "test": "node --test",

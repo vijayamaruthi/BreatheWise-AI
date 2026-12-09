@@ -1,15 +1,21 @@
 import http from 'node:http';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleApi } from './src/server/api.js';
+import { resolvePublicAsset } from './src/server/static-assets.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const SERVE_BUILT = process.env.NODE_ENV === 'production';
+const STATIC_ROOT = SERVE_BUILT ? path.resolve(ROOT, 'dist') : ROOT;
+if (SERVE_BUILT && !existsSync(path.join(STATIC_ROOT, 'index.html'))) throw new Error('Production output is missing. Run npm run build before starting the server.');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'X-Frame-Options': 'DENY',
+  ...(process.env.NODE_ENV === 'production' ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
   'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 };
@@ -49,15 +55,14 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); return; }
   let requested;
-  try { requested = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname); }
+  try { requested = decodeURIComponent(url.pathname); }
   catch { res.writeHead(400); res.end('Bad request'); return; }
-  const publicAsset = ['/styles.css', '/app.js', '/leaf.svg'].includes(requested);
-  const target = publicAsset ? path.resolve(ROOT, 'public', requested.slice(1)) : path.resolve(ROOT, `.${requested}`);
-  if (!target.startsWith(`${ROOT}${path.sep}`)) { res.writeHead(403); res.end('Forbidden'); return; }
+  const target = resolvePublicAsset(STATIC_ROOT, requested, { built: SERVE_BUILT });
+  if (!target) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Not found'); return; }
   try {
     const content = await readFile(target);
     const ext = path.extname(target);
-    res.writeHead(200, { 'content-type': TYPES[ext] ?? 'application/octet-stream', 'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=3600' });
+    res.writeHead(200, { 'content-type': TYPES[ext] ?? 'application/octet-stream', 'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=300' });
     res.end(req.method === 'HEAD' ? undefined : content);
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });

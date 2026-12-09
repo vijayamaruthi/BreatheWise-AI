@@ -38,7 +38,7 @@ test/                      Node built-in automated and accessibility checks
 docs/SELF-AUDIT.md          Six-parameter competition self-audit
 ```
 
-The static browser client calls same-origin `/api` routes. Provider keys stay on the server. The Node server is useful locally or on a Node host; `vercel.json` and `api/[...route].js` provide a serverless deployment shape. The production build stages only the app shell, client module, stylesheet, icon and shared AQI/emissions module into `dist/`, so backend modules, tests and docs are not part of Vercel's public static output. Vercel asset URLs receive content-hash query versions so browser/CDN caches refresh after a code change.
+The static browser client calls same-origin `/api` routes. Provider keys stay on the server. The Node server is useful locally or on a Node host; `vercel.json` and `api/[...route].js` provide a serverless deployment shape. The production build stages only the app shell, client module, stylesheet, icon and shared AQI/emissions module into `dist/`, so backend modules, tests and docs are not part of Vercel's public static output. HTML-linked assets receive content-hash query versions; the shared JavaScript module is emitted as `logic-<content-hash>.js` and imported using a normal relative path.
 
 ## Environmental data and AQI methods
 
@@ -93,7 +93,7 @@ npm test        # Node built-in tests
 npm run check   # both commands above
 ```
 
-The test suite covers U.S. and CPCB AQI breakpoints, CPCB averaging/coverage requirements, recommendation thresholds, UK and India transport-factor arithmetic, Open-Meteo normalization, assistant input/output validation, mocked Gemini REST requests and responses, upstream failures and size limits, cache and rate-limit bounds, static-file exposure, and accessibility semantics/contrast. The latest `npm run check` passed all 32 tests.
+The test suite covers U.S. and CPCB AQI breakpoints, CPCB averaging/coverage requirements, recommendation thresholds, UK and India transport-factor arithmetic, Open-Meteo normalization, assistant input/output validation, mocked Gemini REST requests and responses, upstream failures and size limits, cache and rate-limit bounds, static-file exposure, generated module resolution and accessibility semantics/contrast. The latest `npm run check` passed all 33 tests.
 
 ## Deployment
 
@@ -101,7 +101,7 @@ The test suite covers U.S. and CPCB AQI breakpoints, CPCB averaging/coverage req
 
 Import the repository into Vercel with the project root set to this directory and the **Other** framework preset. `vercel.json` sets the build command to `npm run build` and the static output directory to `dist/`; the build verifies the exact public asset allowlist. `/api/*` is handled by the Node serverless function. Add `GEMINI_API_KEY` only in the Vercel project's server environment if personalized Gemini responses are wanted. `vercel.json` configures response security headers. No dependency installation is required. The hosted Vercel build and API routing still need verification in the target project; this repository workflow does not deploy.
 
-**Current deployment check (2026-12-09):** No production deployment URL was available in this run. The local checkout has no `.vercel` project link, and GitHub reports no deployment record. Vercel's dashboard required sign-in, and the available local CLI session could not authenticate for deployment; no deployment was initiated. Local validation passed `npm run check` (32/32 tests) and `npm run build` (five public assets, 117,359 bytes). The local production-server smoke check returned 200 for the homepage, assets and health endpoint, 400 for invalid AQI coordinates, 404 for private files, and the configured security headers. These local results do not verify Vercel hosting or production performance. Sign in to Vercel, connect this repository to its Vercel project, deploy from `main`, and run the hosted checks.
+**Current deployment check (2026-12-09):** No production deployment URL was available in this run. The local checkout has no `.vercel` project link, and GitHub reports no deployment record. Vercel's dashboard required sign-in, and the available local CLI session could not authenticate for deployment; no deployment was initiated. Local validation passed `npm run check` (33/33 tests) and `npm run build` (five public assets, 117,347 bytes). The local production-server smoke check returned 200 for the homepage, assets and health endpoint, 400 for invalid AQI coordinates, 404 for private files, and the configured security headers. These local results do not verify Vercel hosting or production performance. Sign in to Vercel, connect this repository to its Vercel project, deploy from `main`, and run the hosted checks.
 
 ### Node host
 
@@ -121,7 +121,7 @@ Use a Node.js 20+ host, set `NODE_ENV=production`, `PORT` and optional `GEMINI_A
 
 ### Local production measurements
 
-The local production-mode check on Node.js 24.18.0 measured 117,359 bytes of uncompressed initial static files: app module 60,430 B, CSS 31,998 B, browser logic 19,155 B, HTML 5,415 B and icon 361 B. Warm local static responses took about 1.6–2.2 ms. With upstream Open-Meteo requests, the measured city-search cache miss took 990 ms and its hit 2.4 ms; an air-quality miss took 959 ms and its hit 1.6 ms. These are single-machine observations, not CDN, mobile-network or production-user performance guarantees. Browser search waits 320 ms before querying and aborts superseded requests. Node-host static assets are cached for five minutes; the Vercel production output adds content-hash query versions. No browser render trace, Lighthouse or real-user monitoring run was available.
+The local production-mode check on Node.js 24.18.0 measured 117,347 bytes of uncompressed initial static files: app module 60,418 B, CSS 31,998 B, browser logic 19,155 B, HTML 5,415 B and icon 361 B. Warm local static responses took about 1.6–2.2 ms. With upstream Open-Meteo requests, the measured city-search cache miss took 990 ms and its hit 2.4 ms; an air-quality miss took 959 ms and its hit 1.6 ms. These are single-machine observations, not CDN, mobile-network or production-user performance guarantees. Browser search waits 320 ms before querying and aborts superseded requests. Node-host static assets are cached for five minutes; the Vercel production output content-versions HTML-linked assets and the JavaScript module filename. No browser render trace, Lighthouse or real-user monitoring run was available.
 
 ## Assumptions and limitations
 

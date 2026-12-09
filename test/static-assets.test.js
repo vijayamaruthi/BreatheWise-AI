@@ -28,8 +28,8 @@ test('production static mapping points only at the isolated build assets', () =>
   assert.equal(resolvePublicAsset(builtRoot, '/app.js', built), path.join(builtRoot, 'app.js'));
   assert.equal(resolvePublicAsset(builtRoot, '/styles.css', built), path.join(builtRoot, 'styles.css'));
   assert.equal(resolvePublicAsset(builtRoot, '/leaf.svg', built), path.join(builtRoot, 'leaf.svg'));
-  assert.equal(resolvePublicAsset(builtRoot, '/src/core/logic.js', built), path.join(builtRoot, 'src/core/logic.js'));
-  for (const pathname of ['/README.md', '/package.json', '/src/server/api.js', '/.env']) {
+  assert.equal(resolvePublicAsset(builtRoot, '/logic-0123456789ab.js', built), path.join(builtRoot, 'logic-0123456789ab.js'));
+  for (const pathname of ['/README.md', '/package.json', '/src/core/logic.js', '/src/server/api.js', '/logic-not-a-hash.js', '/.env']) {
     assert.equal(resolvePublicAsset(builtRoot, pathname, built), null, `${pathname} must not be deployed as a public asset`);
   }
 });
